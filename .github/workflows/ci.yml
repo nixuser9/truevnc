@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Typecheck, unit and E2E tests (Linux + TigerVNC)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Install TigerVNC and remote test apps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tigervnc-standalone-server tigervnc-tools xterm x11-utils xvfb
+      - run: npx electron-vite build
+      - name: E2E against a real TigerVNC server
+        env:
+          TRUEVNC_TEST_VNC: 127.0.0.1:5942
+          TRUEVNC_TEST_DISPLAY: ':42'
+          TRUEVNC_E2E_NO_SANDBOX: '1'
+        run: |
+          scripts/test-vnc-server.sh start
+          xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e
+          scripts/test-vnc-server.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: test-results/
+          if-no-files-found: ignore
+
+  package:
+    name: Package (${{ matrix.os }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: build:win
+          - os: ubuntu-24.04
+            script: build:linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install rpm tooling
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: npm run ${{ matrix.script }} -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: truevnc-${{ runner.os }}
+          path: |
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
