@@ -80,7 +80,10 @@ export function Viewer(props: {
 
       const rfb = new RFB(screen, opened.url, {
         shared: true,
-        credentials: target.password ? { password: target.password } : undefined
+        credentials:
+          target.username || target.password
+            ? { username: target.username || undefined, password: target.password }
+            : undefined
       })
       rfbRef.current = rfb
       rfb.scaleViewport = true
@@ -195,6 +198,7 @@ export function Viewer(props: {
         {prompt && (
           <CredentialsDialog
             needsUsername={prompt.needsUsername}
+            initialUsername={target.username}
             onCancel={() => {
               setPrompt(null)
               onExit('Authentication cancelled.')
@@ -212,10 +216,11 @@ export function Viewer(props: {
 
 function CredentialsDialog(props: {
   needsUsername: boolean
+  initialUsername: string
   onSubmit: (c: { username?: string; password: string }) => void
   onCancel: () => void
 }): React.JSX.Element {
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(props.initialUsername)
   const [password, setPassword] = useState('')
   const field =
     'w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-indigo-500'
@@ -235,7 +240,7 @@ function CredentialsDialog(props: {
             placeholder="Username"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            autoFocus
+            autoFocus={!props.initialUsername}
           />
         )}
         <input
@@ -244,7 +249,7 @@ function CredentialsDialog(props: {
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          autoFocus={!props.needsUsername}
+          autoFocus={!props.needsUsername || Boolean(props.initialUsername)}
         />
         <div className="flex justify-end gap-2">
           <button type="button" className={button} onClick={props.onCancel}>
