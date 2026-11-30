@@ -85,6 +85,31 @@ Set `TRUEVNC_E2E_EXECUTABLE=dist/linux-unpacked/truevnc` to run the same suite a
 packaged build. CI (`.github/workflows/ci.yml`) runs all of this on every pull request and
 builds the Windows and Linux packages.
 
+## Releases
+
+Download installers from the
+[Releases page](https://github.com/nixuser9/truevnc/releases):
+
+| Platform | File |
+|---|---|
+| Windows 10/11 x64, installer | `TrueVNC-<version>-win-x64-setup.exe` |
+| Windows 10/11 x64, no install | `TrueVNC-<version>-win-x64-portable.exe` |
+| Linux x64, any distribution | `TrueVNC-<version>-linux-x86_64.AppImage` (`chmod +x` and run) |
+| Debian / Ubuntu | `TrueVNC-<version>-linux-amd64.deb` (`sudo apt install ./TrueVNC-*.deb`) |
+| Fedora / RHEL / openSUSE | `TrueVNC-<version>-linux-x86_64.rpm` (`sudo dnf install ./TrueVNC-*.rpm`) |
+
+The builds are not code-signed yet, so Windows SmartScreen will warn on first run.
+
+To cut a release, bump `version` in `package.json`, merge to `main`, then tag and push:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+`.github/workflows/release.yml` checks that the tag matches `package.json`, runs the tests,
+builds on Windows and Linux runners, uploads everything to a draft release, and then publishes
+it. Tags with a suffix (for example `v0.2.0-beta.1`) are published as pre-releases.
+
 ## Project layout
 
 ```
