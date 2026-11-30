@@ -16,6 +16,7 @@ Only combinations that were actually exercised are marked as tested. Everything 
 | Server | Host OS | Version | Security type | Result |
 |---|---|---|---|---|
 | TigerVNC (`Xtigervnc`) | Ubuntu 24.04 | 1.13.1 | VncAuth | Tested: connect, framebuffer, keyboard, mouse buttons 1 to 3, wheel, password prompt, wrong password, disconnect |
+| TigerVNC (`Xtigervnc`) | Ubuntu 24.04 | 1.13.1 | VeNCrypt Plain (username + password via PAM) | Tested: login from the form, wrong password, username/password prompt |
 | TigerVNC | Windows | | | Unknown |
 | TightVNC | Windows | | | Expected (VncAuth, Tight encoding) |
 | UltraVNC | Windows | | | Expected for VncAuth. MSLogonII supported by noVNC, untested |
@@ -30,6 +31,7 @@ Only combinations that were actually exercised are marked as tested. Everything 
 | RFB 3.8 handshake | Yes (TigerVNC) |
 | RFB 3.3 / 3.7 | Not yet |
 | VNC authentication | Yes |
+| Username + password (VeNCrypt Plain) | Yes |
 | Wrong password error | Yes |
 | Refused connection error | Yes |
 | Framebuffer updates | Yes |

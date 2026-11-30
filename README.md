@@ -18,7 +18,7 @@ against a real TigerVNC server.
 | Electron + React + TypeScript (strict) + Vite + Tailwind shell | Done |
 | Secure IPC (context isolation, sandboxed renderer, allowlisted channels, Zod validation) | Done |
 | Main-process WebSocket-to-TCP bridge (loopback only, one-time tokens, backpressure, limits) | Done |
-| noVNC RFB client: handshake, VNC password auth, framebuffer rendering | Done, tested on TigerVNC 1.13.1 |
+| noVNC RFB client: handshake, VNC password auth, username + password auth, framebuffer rendering | Done, tested on TigerVNC 1.13.1 |
 | Keyboard and mouse (left, middle, right, wheel), Ctrl+Alt+Del | Done, tested |
 | Fit-to-window and original size, fullscreen | Done |
 | Text clipboard in both directions (1M character cap) | Implemented, not yet covered by automated tests |
@@ -35,7 +35,9 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURI
 
 1. Enter the server's host name or IP address and port (5900 is the VNC default; display `:1`
    is usually port 5901).
-2. Enter the VNC password, or leave it empty and TrueVNC will ask if the server needs one.
+2. Enter the password. Fill in **Username** too for servers that log in with an account
+   (TigerVNC/RealVNC "Plain" user login, macOS Screen Sharing, UltraVNC MSLogon). Classic VNC
+   password servers ignore it. Leave both empty and TrueVNC asks for whatever the server needs.
 3. Click **Connect**. The toolbar has Disconnect, Ctrl+Alt+Del, fit/original size and
    fullscreen.
 
@@ -80,6 +82,14 @@ npm run build
 scripts/test-vnc-server.sh start          # 127.0.0.1:5942, password "truevnc"
 TRUEVNC_TEST_VNC=127.0.0.1:5942 TRUEVNC_TEST_DISPLAY=:42 xvfb-run -a npm run test:e2e
 scripts/test-vnc-server.sh stop
+```
+
+To also test username + password login, start a TigerVNC server that checks system accounts
+through PAM and point the suite at it:
+
+```bash
+Xtigervnc :43 -rfbport 5943 -localhost=1 -SecurityTypes Plain -PlainUsers=$USER -desktop "TrueVNC plain auth" &
+TRUEVNC_TEST_PLAIN_VNC=127.0.0.1:5943 TRUEVNC_TEST_PLAIN_USER=$USER TRUEVNC_TEST_PLAIN_PASSWORD=... npm run test:e2e
 ```
 
 Set `TRUEVNC_E2E_EXECUTABLE=dist/linux-unpacked/truevnc` to run the same suite against a

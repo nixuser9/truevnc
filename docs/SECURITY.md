@@ -41,6 +41,11 @@
 
 ## Known gaps (planned)
 
+* **Username + password over VeNCrypt Plain is sent in clear text.** noVNC cannot do the TLS
+  layer of VeNCrypt, so when a server offers only "Plain", the username and password cross the
+  network unencrypted (unlike classic VNC auth, which never sends the password itself). Only
+  use it on a trusted network or through an SSH tunnel or VPN. Apple ARD and UltraVNC MSLogonII
+  encrypt the credentials with a Diffie-Hellman exchange.
 * **Transport encryption.** Classic VNC authentication protects the password with DES
   challenge/response but does not encrypt the session. The viewer labels every connection
   "Unencrypted" and the connection form warns about it. Built-in SSH tunnelling is

@@ -28,8 +28,16 @@ jobs:
           TRUEVNC_TEST_VNC: 127.0.0.1:5942
           TRUEVNC_TEST_DISPLAY: ':42'
           TRUEVNC_E2E_NO_SANDBOX: '1'
+          TRUEVNC_TEST_PLAIN_VNC: 127.0.0.1:5943
+          TRUEVNC_TEST_PLAIN_USER: runner
+          TRUEVNC_TEST_PLAIN_PASSWORD: Plain-Pass1
         run: |
           scripts/test-vnc-server.sh start
+          # Username + password (VeNCrypt Plain) server, checked through PAM.
+          echo "runner:Plain-Pass1" | sudo chpasswd
+          Xtigervnc :43 -geometry 1280x800 -depth 24 -rfbport 5943 -localhost=1 \
+            -SecurityTypes Plain -PlainUsers=runner -desktop "TrueVNC plain auth" &
+          sleep 2
           xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e
           scripts/test-vnc-server.sh stop
       - uses: actions/upload-artifact@v4

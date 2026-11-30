@@ -5,7 +5,13 @@ import { DEFAULT_VNC_PORT } from '@shared/constants/limits'
 export interface ConnectTarget {
   host: string
   port: number
-  /** Kept in renderer memory for this session only; never persisted or sent over IPC. */
+  /**
+   * Credentials are kept in renderer memory for this session only and handed
+   * straight to noVNC; they are never persisted or sent over IPC. The username
+   * is used by security types that need one (VeNCrypt Plain, Apple ARD,
+   * UltraVNC MSLogon); classic VNC auth only uses the password.
+   */
+  username: string
   password: string
 }
 
@@ -18,6 +24,7 @@ export function ConnectForm(props: {
 }): React.JSX.Element {
   const [host, setHost] = useState(props.initial?.host ?? '')
   const [port, setPort] = useState(String(props.initial?.port ?? DEFAULT_VNC_PORT))
+  const [username, setUsername] = useState(props.initial?.username ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +36,7 @@ export function ConnectForm(props: {
       return
     }
     setError(null)
-    props.onConnect({ ...parsed.data, password })
+    props.onConnect({ ...parsed.data, username: username.trim(), password })
   }
 
   return (
@@ -63,6 +70,18 @@ export function ConnectForm(props: {
           />
         </label>
       </div>
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium">Username</span>
+        <input
+          className={input}
+          name="username"
+          placeholder="Only if the server asks for one"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </label>
       <label className="block">
         <span className="mb-1 block text-sm font-medium">Password</span>
         <input
