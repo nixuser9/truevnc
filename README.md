@@ -54,7 +54,8 @@ npm run build        # typecheck + production bundle into out/
 npm run lint         # strict TypeScript checks
 npm test             # unit tests (Vitest)
 npm run test:e2e     # Playwright E2E against a real VNC server (see below)
-npm run build:win    # Windows NSIS installer + portable .exe into dist/
+npm run build:win    # Windows NSIS installer + portable .exe into dist/ (on Windows)
+npm run build:win:on-linux  # the same Windows packages, built on Linux without Wine
 npm run build:linux  # AppImage, .deb and .rpm into dist/
 npm run package      # installers for the current platform
 ```

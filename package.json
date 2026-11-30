@@ -16,6 +16,7 @@
     "test:e2e": "playwright test",
     "package": "npm run build && electron-builder",
     "build:win": "npm run build && electron-builder --win",
+    "build:win:on-linux": "npm run build && PATH=\"$PWD/scripts/wine-shim:$PATH\" electron-builder --win",
     "build:linux": "npm run build && electron-builder --linux"
   },
   "dependencies": {
