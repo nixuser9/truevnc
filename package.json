@@ -1,7 +1,7 @@
 {
   "name": "truevnc",
   "productName": "TrueVNC",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lightweight cross-platform VNC viewer for Windows and Linux",
   "license": "Apache-2.0",
   "private": true,
