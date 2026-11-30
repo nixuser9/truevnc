@@ -1,0 +1,41 @@
+appId: io.github.nixuser9.truevnc
+productName: TrueVNC
+copyright: Copyright © 2026 TrueVNC contributors
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+asar: true
+electronLanguages: [en-US]
+
+win:
+  icon: resources/icons/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+portable:
+  artifactName: ${productName}-${version}-win-${arch}-portable.${ext}
+
+linux:
+  icon: resources/icons
+  target: [AppImage, deb, rpm]
+  category: Network
+  maintainer: TrueVNC contributors <noreply@users.noreply.github.com>
+  synopsis: Lightweight VNC viewer
+  artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+
+publish:
+  provider: github
+  owner: nixuser9
+  repo: truevnc
+  releaseType: draft

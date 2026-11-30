@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// Wine stand-in for building the Windows NSIS installer on Linux without Wine.
+//
+// electron-builder runs the freshly built installer under Wine for one reason:
+// to have it write out its embedded uninstaller so the uninstaller can be signed
+// and packed. On macOS, electron-builder does the same job in pure JavaScript
+// with UninstallerReader. This shim calls that reader instead of Wine.
+//
+// Usage: PATH="$PWD/scripts/wine-shim:$PATH" npx electron-builder --win
+// (see `npm run build:win:linux`). CI builds on a real Windows runner and never
+// uses this.
+'use strict'
+const path = require('node:path')
+const { UninstallerReader } = require('app-builder-lib/out/targets/nsis/nsisUtil')
+
+const installer = process.argv[2]
+if (!installer || !/\.exe$/i.test(installer)) {
+  console.error('wine-shim: only supports extracting an NSIS uninstaller from <installer>.exe')
+  process.exit(1)
+}
+// Mirrors NsisTarget: `${basename(installer, "exe")}__uninstaller.exe` next to it.
+const uninstaller = path.join(path.dirname(installer), `${path.basename(installer, 'exe')}__uninstaller.exe`)
+UninstallerReader.exec(installer, uninstaller).then(
+  () => process.exit(0),
+  (err) => {
+    console.error(`wine-shim: ${err.message}`)
+    process.exit(1)
+  }
+)
