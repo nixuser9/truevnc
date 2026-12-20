@@ -23,8 +23,9 @@ against a real TigerVNC server.
 | Fit-to-window and original size, fullscreen | Done |
 | Text clipboard in both directions (1M character cap) | Implemented, not yet covered by automated tests |
 | Clear errors for refused connections, bad hosts, wrong passwords, lost connections | Done, partly tested |
-| Saved profiles, recents, favourites (SQLite) | Planned (milestone 5) |
-| Credential storage with `safeStorage`, SSH tunnelling | Planned (milestone 6) |
+| Saved connections with optional saved password (`safeStorage`: DPAPI, libsecret, KWallet), most recently used first | Done, tested on Linux with GNOME Keyring |
+| Favourites, folders, SQLite profile store | Planned (milestone 5) |
+| SSH tunnelling | Planned (milestone 6) |
 | Zoom controls, reconnect, multiple sessions UI, settings, themes toggle | Planned |
 | Windows, macOS and other server compatibility testing | Planned (milestone 4) |
 
@@ -38,7 +39,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURI
 2. Enter the password. Fill in **Username** too for servers that log in with an account
    (TigerVNC/RealVNC "Plain" user login, macOS Screen Sharing, UltraVNC MSLogon). Classic VNC
    password servers ignore it. Leave both empty and TrueVNC asks for whatever the server needs.
-3. Click **Connect**. The toolbar has Disconnect, Ctrl+Alt+Del, fit/original size and
+3. To keep the server for next time, tick **Save this connection**, give it a name, and leave
+   **Remember password** ticked if you want TrueVNC to log in without asking. Saved servers
+   appear above the form, most recent first: **Connect** logs straight in, clicking the name
+   opens it for editing (an empty password box keeps the saved password), and **Remove**
+   deletes it. On Linux, saving passwords needs GNOME Keyring or KWallet; without one TrueVNC
+   saves the server but not the password.
+4. Click **Connect**. The toolbar has Disconnect, Ctrl+Alt+Del, fit/original size and
    fullscreen.
 
 Standard VNC traffic is **not encrypted**, and the viewer says so on every connection. On
@@ -90,6 +97,16 @@ through PAM and point the suite at it:
 ```bash
 Xtigervnc :43 -rfbport 5943 -localhost=1 -SecurityTypes Plain -PlainUsers=$USER -desktop "TrueVNC plain auth" &
 TRUEVNC_TEST_PLAIN_VNC=127.0.0.1:5943 TRUEVNC_TEST_PLAIN_USER=$USER TRUEVNC_TEST_PLAIN_PASSWORD=... npm run test:e2e
+```
+
+The saved-password tests need an unlocked keyring. Playwright forces Electron's insecure
+`basic` store, so name the real one in `TRUEVNC_PASSWORD_STORE` (honoured by unpackaged builds
+only). Without it those tests are skipped and a no-keyring test runs instead:
+
+```bash
+sudo apt-get install gnome-keyring dbus-x11
+dbus-run-session -- sh -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null;
+  TRUEVNC_PASSWORD_STORE=gnome-libsecret TRUEVNC_TEST_VNC=127.0.0.1:5942 xvfb-run -a npm run test:e2e'
 ```
 
 Set `TRUEVNC_E2E_EXECUTABLE=dist/linux-unpacked/truevnc` to run the same suite against a

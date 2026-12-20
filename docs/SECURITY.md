@@ -16,7 +16,7 @@
 
 **IPC**
 
-* Five allowlisted channels, each exposed through a typed preload method.
+* Eleven allowlisted channels, each exposed through a typed preload method.
 * Every handler checks the calling frame is our renderer (the Vite dev server URL only when the
   app is unpackaged) and validates arguments with Zod in the main process.
 * The open-session schema is strict, so credentials cannot be sent to the main process even by
@@ -36,8 +36,21 @@
 
 **Credentials**
 
-* The password lives only in renderer memory for the duration of the connection attempt and is
-  handed to noVNC. It is never written to disk, never sent over IPC and never logged.
+* A typed password lives only in renderer memory for the duration of the connection attempt and
+  is handed to noVNC. It is never logged.
+* **Saved connections** are kept in `connections.json` in the user data folder (owner-only file
+  mode on Linux, written atomically). A password is stored only when the user ticks
+  **Remember password**, and only encrypted with Electron `safeStorage`: DPAPI on Windows,
+  GNOME Keyring / libsecret or KWallet on Linux. Plain text is never written.
+* On Linux without a keyring Electron falls back to a fixed built-in key (`basic_text`). That is
+  obfuscation, not encryption, so TrueVNC refuses to remember passwords there and says why. The
+  server, port and username can still be saved.
+* The renderer never reads stored passwords in bulk. The list it gets has a `hasPassword` flag
+  only. When the user connects, the main process decrypts that one password on request
+  (`saved:get-password`) and the renderer passes it to noVNC. Editing a connection never shows
+  the stored password; an empty password box keeps it.
+* If the OS key was rotated, a password is re-encrypted with the new key the next time it is
+  read.
 
 ## Known gaps (planned)
 
@@ -50,7 +63,8 @@
   challenge/response but does not encrypt the session. The viewer labels every connection
   "Unencrypted" and the connection form warns about it. Built-in SSH tunnelling is
   milestone 6. Until then, use an SSH tunnel (`ssh -L 5901:localhost:5900 host`) or a VPN.
-* **Saved credentials** with Electron `safeStorage` (milestone 6). Nothing is persisted today.
+* **Saved passwords and the logged-in user.** `safeStorage` protects saved passwords from other
+  users and from someone who copies the file, not from malware running as the same user.
 * **Server identity.** noVNC can raise `serververification` for RA2; the UI does not handle it
   yet, so RA2 servers are not supported in this slice.
 * **Destination policy.** Any host and port the user types is allowed. A configurable

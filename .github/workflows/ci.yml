@@ -21,7 +21,7 @@ jobs:
       - name: Install TigerVNC and remote test apps
         run: |
           sudo apt-get update
-          sudo apt-get install -y tigervnc-standalone-server tigervnc-tools xterm x11-utils xvfb
+          sudo apt-get install -y tigervnc-standalone-server tigervnc-tools xterm x11-utils xvfb gnome-keyring dbus-x11
       - run: npx electron-vite build
       - name: E2E against a real TigerVNC server
         env:
@@ -31,6 +31,8 @@ jobs:
           TRUEVNC_TEST_PLAIN_VNC: 127.0.0.1:5943
           TRUEVNC_TEST_PLAIN_USER: runner
           TRUEVNC_TEST_PLAIN_PASSWORD: Plain-Pass1
+          # Saved-password tests use a throwaway, unlocked GNOME Keyring.
+          TRUEVNC_PASSWORD_STORE: gnome-libsecret
         run: |
           scripts/test-vnc-server.sh start
           # Username + password (VeNCrypt Plain) server, checked through PAM.
@@ -38,7 +40,7 @@ jobs:
           Xtigervnc :43 -geometry 1280x800 -depth 24 -rfbport 5943 -localhost=1 \
             -SecurityTypes Plain -PlainUsers=runner -desktop "TrueVNC plain auth" &
           sleep 2
-          xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e
+          dbus-run-session -- sh -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null; xvfb-run -a -s "-screen 0 1600x1000x24" npm run test:e2e'
           scripts/test-vnc-server.sh stop
       - uses: actions/upload-artifact@v4
         if: always()

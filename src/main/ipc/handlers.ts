@@ -5,7 +5,12 @@ import {
   sessionIdSchema,
   sessionOpenRequestSchema
 } from '../../shared/schemas/connection'
+import {
+  savedConnectionIdSchema,
+  savedConnectionInputSchema
+} from '../../shared/schemas/saved-connection'
 import type { ConnectionManager } from '../services/connection-manager'
+import type { ConnectionStore } from '../services/connection-store'
 import { readClipboardText, writeClipboardText } from '../services/clipboard'
 
 /**
@@ -30,7 +35,11 @@ function parse<T>(schema: { safeParse(v: unknown): { success: true; data: T } | 
   return r.data
 }
 
-export function registerIpcHandlers(manager: ConnectionManager, devServerUrl?: string): void {
+export function registerIpcHandlers(
+  manager: ConnectionManager,
+  store: ConnectionStore,
+  devServerUrl?: string
+): void {
   ipcMain.handle(IPC.sessionOpen, async (event, raw: unknown) => {
     guard(event, devServerUrl)
     const req = parse(sessionOpenRequestSchema, raw)
@@ -50,5 +59,35 @@ export function registerIpcHandlers(manager: ConnectionManager, devServerUrl?: s
   ipcMain.handle(IPC.clipboardWrite, (event, raw: unknown) => {
     guard(event, devServerUrl)
     return writeClipboardText(parse(clipboardTextSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedList, (event) => {
+    guard(event, devServerUrl)
+    return store.list()
+  })
+
+  ipcMain.handle(IPC.savedSave, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.save(parse(savedConnectionInputSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedRemove, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.remove(parse(savedConnectionIdSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedGetPassword, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.getPassword(parse(savedConnectionIdSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedMarkUsed, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.markUsed(parse(savedConnectionIdSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedCanSavePasswords, (event) => {
+    guard(event, devServerUrl)
+    return store.canSavePasswords()
   })
 }

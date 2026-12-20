@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import RFB from '@novnc/novnc'
 import type { ConnectTarget } from '../connections/ConnectForm'
+import { cleanIpcError } from '../../lib/ipc-error'
 
 type Status = 'connecting' | 'connected' | 'disconnected'
 type ScaleMode = 'fit' | 'original'
@@ -265,10 +266,4 @@ function CredentialsDialog(props: {
       </form>
     </div>
   )
-}
-
-function cleanIpcError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
-  // Electron prefixes invoke errors with "Error invoking remote method '...': Error: ".
-  return msg.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
 }

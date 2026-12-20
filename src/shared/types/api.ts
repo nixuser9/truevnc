@@ -1,4 +1,5 @@
 import type { SessionOpenRequest } from '../schemas/connection'
+import type { SavedConnection, SavedConnectionInput } from '../schemas/saved-connection'
 
 export interface SessionOpenResult {
   sessionId: string
@@ -22,5 +23,15 @@ export interface TrueVncApi {
   clipboard: {
     readText(): Promise<string>
     writeText(text: string): Promise<void>
+  }
+  saved: {
+    list(): Promise<SavedConnection[]>
+    save(input: SavedConnectionInput): Promise<SavedConnection>
+    remove(id: string): Promise<void>
+    /** Decrypted password for one saved connection, or null if none is stored. */
+    getPassword(id: string): Promise<string | null>
+    markUsed(id: string): Promise<void>
+    /** False when the OS has no secure key store to encrypt passwords with. */
+    canSavePasswords(): Promise<boolean>
   }
 }
