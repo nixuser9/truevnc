@@ -51,6 +51,11 @@
   the stored password; an empty password box keeps it.
 * If the OS key was rotated, a password is re-encrypted with the new key the next time it is
   read.
+* **Session export never includes passwords**, encrypted or not. Export and import paths come
+  only from a native file dialog shown by the main process, never from the renderer; imported
+  files are size-capped (2 MB) and every entry is validated with the same Zod schema as a
+  hand-entered session. Duplicating a session copies its encrypted password inside the main
+  process without decrypting it.
 
 ## Known gaps (planned)
 

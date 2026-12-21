@@ -1,4 +1,5 @@
-import { ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { promises as fs } from 'node:fs'
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { IPC } from '../../shared/constants/ipc'
 import {
   clipboardTextSchema,
@@ -6,6 +7,8 @@ import {
   sessionOpenRequestSchema
 } from '../../shared/schemas/connection'
 import {
+  MAX_IMPORT_BYTES,
+  folderRenameSchema,
   savedConnectionIdSchema,
   savedConnectionInputSchema
 } from '../../shared/schemas/saved-connection'
@@ -89,5 +92,53 @@ export function registerIpcHandlers(
   ipcMain.handle(IPC.savedCanSavePasswords, (event) => {
     guard(event, devServerUrl)
     return store.canSavePasswords()
+  })
+
+  ipcMain.handle(IPC.savedDuplicate, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.duplicate(parse(savedConnectionIdSchema, raw))
+  })
+
+  ipcMain.handle(IPC.savedRenameFolder, (event, raw: unknown) => {
+    guard(event, devServerUrl)
+    return store.renameFolder(parse(folderRenameSchema, raw))
+  })
+
+  // The file paths come from a native dialog the user answered, never from the renderer.
+  ipcMain.handle(IPC.savedExport, async (event) => {
+    guard(event, devServerUrl)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      title: 'Export sessions',
+      defaultPath: 'truevnc-sessions.json',
+      filters: [{ name: 'TrueVNC sessions', extensions: ['json'] }]
+    }
+    const r = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options)
+    if (r.canceled || !r.filePath) return null
+    const data = await store.exportAll()
+    await fs.writeFile(r.filePath, JSON.stringify(data, null, 2), 'utf8')
+    return { path: r.filePath, count: data.sessions.length }
+  })
+
+  ipcMain.handle(IPC.savedImport, async (event) => {
+    guard(event, devServerUrl)
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      title: 'Import sessions',
+      properties: ['openFile' as const],
+      filters: [{ name: 'TrueVNC sessions', extensions: ['json'] }]
+    }
+    const r = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    const file = r.filePaths[0]
+    if (r.canceled || !file) return null
+    const { size } = await fs.stat(file)
+    if (size > MAX_IMPORT_BYTES) throw new Error('That file is too large to be a sessions file')
+    let data: unknown
+    try {
+      data = JSON.parse(await fs.readFile(file, 'utf8'))
+    } catch {
+      throw new Error('That file is not valid JSON')
+    }
+    return store.importAll(data)
   })
 }

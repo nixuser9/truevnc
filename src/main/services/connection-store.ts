@@ -3,8 +3,16 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import {
+  DEFAULT_SESSION_OPTIONS,
+  EXPORT_FORMAT,
   MAX_SAVED_CONNECTIONS,
+  SESSION_COLORS,
+  exportFileSchema,
+  folderRenameSchema,
   savedConnectionInputSchema,
+  sessionOptionsSchema,
+  type ExportFile,
+  type ImportResult,
   type SavedConnection,
   type SavedConnectionInput
 } from '../../shared/schemas/saved-connection'
@@ -27,7 +35,14 @@ const storedSchema = z.object({
   /** base64 of the safeStorage ciphertext; never plain text. */
   passwordEnc: z.string().nullable(),
   createdAt: z.string(),
-  lastUsedAt: z.string().nullable()
+  lastUsedAt: z.string().nullable(),
+  // Added in 0.2.0; older files load with these defaults.
+  folder: z.string().default(''),
+  favorite: z.boolean().default(false),
+  color: z.enum(SESSION_COLORS).catch('none').default('none'),
+  notes: z.string().default(''),
+  options: sessionOptionsSchema.catch(DEFAULT_SESSION_OPTIONS).default(DEFAULT_SESSION_OPTIONS),
+  useCount: z.number().int().min(0).default(0)
 })
 type Stored = z.infer<typeof storedSchema>
 
@@ -67,6 +82,25 @@ export class ConnectionStore {
       .map(toPublic)
   }
 
+  private newEntry(): Stored {
+    return {
+      id: randomBytes(12).toString('base64url'),
+      name: '',
+      host: '',
+      port: 0,
+      username: '',
+      passwordEnc: null,
+      createdAt: this.now().toISOString(),
+      lastUsedAt: null,
+      folder: '',
+      favorite: false,
+      color: 'none',
+      notes: '',
+      options: { ...DEFAULT_SESSION_OPTIONS },
+      useCount: 0
+    }
+  }
+
   async save(raw: SavedConnectionInput): Promise<SavedConnection> {
     const input = savedConnectionInputSchema.parse(raw)
     const wantsPassword = typeof input.password === 'string' && input.password !== ''
@@ -79,22 +113,18 @@ export class ConnectionStore {
     if (input.id && !entry) throw new Error('Saved connection not found')
     if (!entry) {
       if (all.length >= MAX_SAVED_CONNECTIONS) throw new Error('Too many saved connections')
-      entry = {
-        id: randomBytes(12).toString('base64url'),
-        name: '',
-        host: '',
-        port: 0,
-        username: '',
-        passwordEnc: null,
-        createdAt: this.now().toISOString(),
-        lastUsedAt: null
-      }
+      entry = this.newEntry()
       all.push(entry)
     }
     entry.name = input.name || input.host
     entry.host = input.host
     entry.port = input.port
     entry.username = input.username
+    entry.folder = input.folder
+    entry.favorite = input.favorite
+    entry.color = input.color
+    entry.notes = input.notes
+    entry.options = input.options
     if (input.password === null || input.password === '') {
       entry.passwordEnc = null
     } else if (passwordEnc !== undefined) {
@@ -102,6 +132,92 @@ export class ConnectionStore {
     }
     await this.persist()
     return toPublic(entry)
+  }
+
+  /** Copies a session, including its encrypted password, as "<name> (copy)". */
+  async duplicate(id: string): Promise<SavedConnection> {
+    const all = await this.load()
+    const src = all.find((c) => c.id === id)
+    if (!src) throw new Error('Saved connection not found')
+    if (all.length >= MAX_SAVED_CONNECTIONS) throw new Error('Too many saved connections')
+    const copy: Stored = {
+      ...src,
+      options: { ...src.options },
+      id: this.newEntry().id,
+      name: `${src.name} (copy)`.slice(0, 100),
+      createdAt: this.now().toISOString(),
+      lastUsedAt: null,
+      useCount: 0
+    }
+    all.splice(all.indexOf(src) + 1, 0, copy)
+    await this.persist()
+    return toPublic(copy)
+  }
+
+  /** Moves every session in `from` (and its subfolders) under `to`. */
+  async renameFolder(raw: { from: string; to: string }): Promise<number> {
+    const { from, to } = folderRenameSchema.parse(raw)
+    const all = await this.load()
+    let changed = 0
+    for (const c of all) {
+      if (c.folder === from || c.folder.startsWith(`${from}/`)) {
+        c.folder = [to, c.folder.slice(from.length + 1)].filter(Boolean).join('/')
+        changed++
+      }
+    }
+    if (changed) await this.persist()
+    return changed
+  }
+
+  /** Every session without passwords, ready to write to a file. */
+  async exportAll(): Promise<ExportFile> {
+    const all = await this.load()
+    return {
+      format: EXPORT_FORMAT,
+      version: 1,
+      sessions: all.map((c) => ({
+        name: c.name,
+        host: c.host,
+        port: c.port,
+        username: c.username,
+        folder: c.folder,
+        favorite: c.favorite,
+        color: c.color,
+        notes: c.notes,
+        options: c.options
+      }))
+    }
+  }
+
+  /**
+   * Adds sessions from an exported file. Sessions that match an existing one
+   * (same host, port and username) are skipped, so importing twice is harmless.
+   */
+  async importAll(data: unknown): Promise<ImportResult> {
+    const parsed = exportFileSchema.safeParse(data)
+    if (!parsed.success) {
+      throw new Error(
+        `This is not a TrueVNC sessions file: ${parsed.error.issues[0]?.message ?? 'invalid'}`
+      )
+    }
+    const all = await this.load()
+    const key = (c: { host: string; port: number; username: string }): string =>
+      `${c.host.toLowerCase()}|${c.port}|${c.username}`
+    const existing = new Set(all.map(key))
+    let added = 0
+    let skipped = 0
+    for (const s of parsed.data.sessions) {
+      if (existing.has(key(s))) {
+        skipped++
+        continue
+      }
+      if (all.length >= MAX_SAVED_CONNECTIONS) throw new Error('Too many saved connections')
+      all.push({ ...this.newEntry(), ...s, name: s.name || s.host })
+      existing.add(key(s))
+      added++
+    }
+    if (added) await this.persist()
+    return { added, skipped }
   }
 
   async remove(id: string): Promise<void> {
@@ -132,6 +248,7 @@ export class ConnectionStore {
     const entry = (await this.load()).find((c) => c.id === id)
     if (!entry) return
     entry.lastUsedAt = this.now().toISOString()
+    entry.useCount++
     await this.persist()
   }
 
@@ -182,8 +299,14 @@ function toPublic(c: Stored): SavedConnection {
     host: c.host,
     port: c.port,
     username: c.username,
+    folder: c.folder,
+    favorite: c.favorite,
+    color: c.color,
+    notes: c.notes,
+    options: { ...c.options },
     hasPassword: c.passwordEnc !== null,
     createdAt: c.createdAt,
-    lastUsedAt: c.lastUsedAt
+    lastUsedAt: c.lastUsedAt,
+    useCount: c.useCount
   }
 }

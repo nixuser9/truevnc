@@ -1,10 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import RFB from '@novnc/novnc'
 import type { ConnectTarget } from '../connections/ConnectForm'
+import type { ScalingMode } from '@shared/schemas/saved-connection'
 import { cleanIpcError } from '../../lib/ipc-error'
 
-type Status = 'connecting' | 'connected' | 'disconnected'
-type ScaleMode = 'fit' | 'original'
+export type ViewerStatus = 'connecting' | 'connected' | 'disconnected'
+type Status = ViewerStatus
+
+export interface ViewerExit {
+  /** What went wrong, or null for a clean end. */
+  error: string | null
+  /** The user pressed Disconnect (or cancelled the password prompt). */
+  userInitiated: boolean
+  /** The session got past authentication at least once. */
+  wasConnected: boolean
+}
+
+const SCALING_LABEL: Record<ScalingMode, string> = {
+  fit: 'Fit to window',
+  original: 'Original size',
+  remote: 'Resize remote'
+}
+const NEXT_SCALING: Record<ScalingMode, ScalingMode> = { fit: 'original', original: 'remote', remote: 'fit' }
 
 interface CredentialPrompt {
   needsUsername: boolean
@@ -20,18 +37,39 @@ const button =
  */
 export function Viewer(props: {
   target: ConnectTarget
-  onExit: (error: string | null) => void
+  /** False while another tab is in front: the session keeps running but stays hidden. */
+  active?: boolean
+  onStatus?: (status: ViewerStatus, desktopName: string) => void
+  onExit: (exit: ViewerExit) => void
 }): React.JSX.Element {
-  const { target, onExit } = props
+  const { target } = props
+  const active = props.active ?? true
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const connectedRef = useRef(false)
+  const onStatusRef = useRef(props.onStatus)
+  onStatusRef.current = props.onStatus
   const screenRef = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<RFB | null>(null)
   const errorRef = useRef<string | null>(null)
-  const onExitRef = useRef(onExit)
-  onExitRef.current = onExit
+  const onExitRef = useRef(props.onExit)
+  onExitRef.current = props.onExit
+  const exit = (error: string | null, userInitiated: boolean): void =>
+    onExitRef.current({ error, userInitiated, wasConnected: connectedRef.current })
 
   const [status, setStatus] = useState<Status>('connecting')
   const [desktopName, setDesktopName] = useState('')
-  const [scaleMode, setScaleMode] = useState<ScaleMode>('fit')
+  const [scaleMode, setScaleMode] = useState<ScalingMode>(target.options.scaling)
+  const [viewOnly, setViewOnly] = useState(target.options.viewOnly)
+
+  useEffect(() => {
+    onStatusRef.current?.(status, desktopName)
+  }, [status, desktopName])
+
+  // Bring keyboard focus to the remote desktop when its tab comes to the front.
+  useEffect(() => {
+    if (active && status === 'connected') rfbRef.current?.focus()
+  }, [active, status])
   const [prompt, setPrompt] = useState<CredentialPrompt | null>(null)
 
   useEffect(() => {
@@ -52,7 +90,7 @@ export function Viewer(props: {
     // Local -> remote clipboard: push when the window regains focus.
     const syncLocalClipboard = async (): Promise<void> => {
       const rfb = rfbRef.current
-      if (!rfb) return
+      if (!rfb || !activeRef.current || rfb.viewOnly) return
       try {
         const text = await window.truevnc.clipboard.readText()
         if (text && text !== lastClipboardSent) {
@@ -70,7 +108,7 @@ export function Viewer(props: {
       try {
         opened = await window.truevnc.session.open({ host: target.host, port: target.port })
       } catch (err) {
-        if (!cancelled) onExitRef.current(cleanIpcError(err))
+        if (!cancelled) onExitRef.current({ error: cleanIpcError(err), userInitiated: false, wasConnected: false })
         return
       }
       sessionId = opened.sessionId
@@ -80,20 +118,26 @@ export function Viewer(props: {
       }
 
       const rfb = new RFB(screen, opened.url, {
-        shared: true,
+        shared: target.options.shared,
         credentials:
           target.username || target.password
             ? { username: target.username || undefined, password: target.password }
             : undefined
       })
       rfbRef.current = rfb
-      rfb.scaleViewport = true
+      rfb.scaleViewport = target.options.scaling === 'fit'
+      rfb.resizeSession = target.options.scaling === 'remote'
+      rfb.viewOnly = target.options.viewOnly
+      rfb.qualityLevel = target.options.quality
+      rfb.compressionLevel = target.options.compression
+      rfb.showDotCursor = target.options.showDotCursor
       rfb.focusOnClick = true
       rfb.background = '#000000'
 
       rfb.addEventListener('connect', () => {
+        connectedRef.current = true
         setStatus('connected')
-        rfb.focus()
+        if (activeRef.current) rfb.focus()
         void syncLocalClipboard()
       })
       rfb.addEventListener('disconnect', (e) => {
@@ -103,7 +147,12 @@ export function Viewer(props: {
         // arrive so the user sees "Connection refused" rather than a generic message.
         setTimeout(() => {
           if (!e.detail.clean) fail(`Lost connection to ${target.host}:${target.port}.`)
-          if (!cancelled) onExitRef.current(errorRef.current)
+          if (!cancelled)
+            onExitRef.current({
+              error: errorRef.current,
+              userInitiated: false,
+              wasConnected: connectedRef.current
+            })
         }, 200)
       })
       rfb.addEventListener('credentialsrequired', (e) => {
@@ -143,7 +192,9 @@ export function Viewer(props: {
     const rfb = rfbRef.current
     if (!rfb) return
     rfb.scaleViewport = scaleMode === 'fit'
-  }, [scaleMode, status])
+    rfb.resizeSession = scaleMode === 'remote'
+    rfb.viewOnly = viewOnly
+  }, [scaleMode, viewOnly, status])
 
   function toggleFullscreen(): void {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -153,9 +204,9 @@ export function Viewer(props: {
   const title = desktopName || `${target.host}:${target.port}`
 
   return (
-    <div className="flex h-full flex-col bg-black">
+    <div className={`h-full flex-col bg-black ${active ? 'flex' : 'hidden'}`} data-testid="viewer">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-white/10 bg-zinc-900 px-2 text-zinc-100">
-        <button className={button} onClick={() => onExit(null)} title="Disconnect">
+        <button className={button} onClick={() => exit(null, true)} title="Disconnect">
           Disconnect
         </button>
         <span
@@ -176,18 +227,26 @@ export function Viewer(props: {
         </span>
         <div className="ml-auto flex items-center gap-1">
           <button
+            className={`${button} ${viewOnly ? 'bg-sky-500/20 text-sky-200' : ''}`}
+            aria-pressed={viewOnly}
+            onClick={() => setViewOnly((v) => !v)}
+            title="View only: your mouse and keyboard are not sent to the remote computer"
+          >
+            View only
+          </button>
+          <button
             className={button}
-            disabled={status !== 'connected'}
+            disabled={status !== 'connected' || viewOnly}
             onClick={() => rfbRef.current?.sendCtrlAltDel()}
           >
             Ctrl+Alt+Del
           </button>
           <button
             className={button}
-            onClick={() => setScaleMode((m) => (m === 'fit' ? 'original' : 'fit'))}
-            title="Toggle between fit-to-window and original size"
+            onClick={() => setScaleMode((m) => NEXT_SCALING[m])}
+            title="Switch between fit to window, original size, and resizing the remote desktop to this window"
           >
-            {scaleMode === 'fit' ? 'Fit to window' : 'Original size'}
+            {SCALING_LABEL[scaleMode]}
           </button>
           <button className={button} onClick={toggleFullscreen}>
             Fullscreen
@@ -202,7 +261,7 @@ export function Viewer(props: {
             initialUsername={target.username}
             onCancel={() => {
               setPrompt(null)
-              onExit('Authentication cancelled.')
+              exit('Authentication cancelled.', false)
             }}
             onSubmit={(creds) => {
               setPrompt(null)
