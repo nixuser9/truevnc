@@ -29,7 +29,11 @@ const api: TrueVncApi = {
     remove: (id) => ipcRenderer.invoke(IPC.savedRemove, id),
     getPassword: (id) => ipcRenderer.invoke(IPC.savedGetPassword, id),
     markUsed: (id) => ipcRenderer.invoke(IPC.savedMarkUsed, id),
-    canSavePasswords: () => ipcRenderer.invoke(IPC.savedCanSavePasswords)
+    canSavePasswords: () => ipcRenderer.invoke(IPC.savedCanSavePasswords),
+    duplicate: (id) => ipcRenderer.invoke(IPC.savedDuplicate, id),
+    renameFolder: (from, to) => ipcRenderer.invoke(IPC.savedRenameFolder, { from, to }),
+    exportToFile: () => ipcRenderer.invoke(IPC.savedExport),
+    importFromFile: () => ipcRenderer.invoke(IPC.savedImport)
   }
 }
 

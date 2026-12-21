@@ -55,6 +55,12 @@ test.beforeAll(async () => {
   page = await app.firstWindow()
 })
 
+/** Connects from the form without adding the server to the session list. */
+async function connect(): Promise<void> {
+  await page.getByLabel('Save to session list').uncheck()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+}
+
 test.afterAll(async () => {
   await app?.close()
   for (const c of remoteApps) c.kill()
@@ -72,8 +78,8 @@ test('connects to TigerVNC and controls the desktop', async () => {
 
   await page.getByLabel('Host').fill(host!)
   await page.getByLabel('Port').fill(port!)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await connect()
 
   await expect(page.getByTestId('viewer-status')).toHaveText('Connected', { timeout: 15_000 })
   await expect(page.getByTestId('viewer-title')).toHaveText('TrueVNC test desktop')
@@ -115,37 +121,37 @@ test('connects to TigerVNC and controls the desktop', async () => {
   await page.screenshot({ path: 'test-results/after-input.png' })
 
   // Disconnect returns to the connection screen.
-  await page.getByRole('button', { name: 'Disconnect' }).click()
-  await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible()
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
 })
 
 test('asks for a password when none was given', async () => {
   const [host, port] = server!.split(':')
   await page.getByLabel('Host').fill(host!)
   await page.getByLabel('Port').fill(port!)
-  await page.getByLabel('Password').fill('')
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByLabel('Password', { exact: true }).fill('')
+  await connect()
   await expect(page.getByText('This server requires authentication')).toBeVisible({ timeout: 15_000 })
   await page.getByPlaceholder('Password').fill(password)
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByTestId('viewer-status')).toHaveText('Connected', { timeout: 15_000 })
-  await page.getByRole('button', { name: 'Disconnect' }).click()
-  await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible()
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
 })
 
 test('reports a wrong password', async () => {
   const [host, port] = server!.split(':')
   await page.getByLabel('Host').fill(host!)
   await page.getByLabel('Port').fill(port!)
-  await page.getByLabel('Password').fill('wrong-password')
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByLabel('Password', { exact: true }).fill('wrong-password')
+  await connect()
   await expect(page.getByRole('alert')).toContainText('Authentication failed', { timeout: 15_000 })
 })
 
 test('shows a clear error when nothing is listening', async () => {
   await page.getByLabel('Host').fill('127.0.0.1')
   await page.getByLabel('Port').fill('1')
-  await page.getByLabel('Password').fill('')
-  await page.getByRole('button', { name: 'Connect' }).click()
+  await page.getByLabel('Password', { exact: true }).fill('')
+  await connect()
   await expect(page.getByRole('alert')).toContainText('Connection refused', { timeout: 15_000 })
 })
