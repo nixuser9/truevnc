@@ -30,6 +30,10 @@ backend service and no external websockify.
 * **Credentials never leave the renderer.** The renderer only sends `{host, port}` over IPC. The
   password goes straight into noVNC, which performs the challenge/response over the bridge. The
   main process sees ciphertext bytes it does not inspect or log.
+* **Saved connections** live in the main process (`ConnectionStore`, a JSON file in the user
+  data folder). Passwords in it are encrypted with `safeStorage`; the renderer gets the list
+  without passwords and asks for one password, decrypted, only when the user connects to that
+  server. See docs/SECURITY.md.
 
 ## Connection lifecycle
 

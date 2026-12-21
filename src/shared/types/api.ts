@@ -1,4 +1,9 @@
 import type { SessionOpenRequest } from '../schemas/connection'
+import type {
+  ImportResult,
+  SavedConnection,
+  SavedConnectionInput
+} from '../schemas/saved-connection'
 
 export interface SessionOpenResult {
   sessionId: string
@@ -22,5 +27,23 @@ export interface TrueVncApi {
   clipboard: {
     readText(): Promise<string>
     writeText(text: string): Promise<void>
+  }
+  saved: {
+    list(): Promise<SavedConnection[]>
+    save(input: SavedConnectionInput): Promise<SavedConnection>
+    remove(id: string): Promise<void>
+    /** Decrypted password for one saved connection, or null if none is stored. */
+    getPassword(id: string): Promise<string | null>
+    markUsed(id: string): Promise<void>
+    /** False when the OS has no secure key store to encrypt passwords with. */
+    canSavePasswords(): Promise<boolean>
+    /** Copies a session (with its saved password) and returns the copy. */
+    duplicate(id: string): Promise<SavedConnection>
+    /** Renames or moves a folder; returns how many sessions moved. */
+    renameFolder(from: string, to: string): Promise<number>
+    /** Asks where to save, then writes every session without passwords. Null if cancelled. */
+    exportToFile(): Promise<{ path: string; count: number } | null>
+    /** Asks for a file and adds its sessions. Null if cancelled. */
+    importFromFile(): Promise<ImportResult | null>
   }
 }

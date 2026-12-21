@@ -23,9 +23,13 @@ against a real TigerVNC server.
 | Fit-to-window and original size, fullscreen | Done |
 | Text clipboard in both directions (1M character cap) | Implemented, not yet covered by automated tests |
 | Clear errors for refused connections, bad hosts, wrong passwords, lost connections | Done, partly tested |
-| Saved profiles, recents, favourites (SQLite) | Planned (milestone 5) |
-| Credential storage with `safeStorage`, SSH tunnelling | Planned (milestone 6) |
-| Zoom controls, reconnect, multiple sessions UI, settings, themes toggle | Planned |
+| Saved connections with optional saved password (`safeStorage`: DPAPI, libsecret, KWallet), most recently used first | Done, tested on Linux with GNOME Keyring |
+| Session manager: sidebar list with folders, favourites, colour tags, notes, search, sort, right-click menu, duplicate, recent sessions, quick connect, export/import (no passwords) | Done, tested on Linux |
+| Several sessions at once in tabs, reconnect after a dropped session | Done, tested with two sessions |
+| Per-session display options: scaling (fit, original, resize remote), quality, compression, view only, shared | Implemented; fit/original tested, the rest not yet covered by automated tests |
+| SQLite profile store | Planned (milestone 5) |
+| SSH tunnelling | Planned (milestone 6) |
+| Zoom controls, settings, themes toggle | Planned |
 | Windows, macOS and other server compatibility testing | Planned (milestone 4) |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURITY.md) and
@@ -38,8 +42,27 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/SECURITY.md](docs/SECURI
 2. Enter the password. Fill in **Username** too for servers that log in with an account
    (TigerVNC/RealVNC "Plain" user login, macOS Screen Sharing, UltraVNC MSLogon). Classic VNC
    password servers ignore it. Leave both empty and TrueVNC asks for whatever the server needs.
-3. Click **Connect**. The toolbar has Disconnect, Ctrl+Alt+Del, fit/original size and
-   fullscreen.
+3. **Save to session list** is ticked by default: give the session a name and, optionally, a
+   folder (`Office/Floor 2` nests folders), colour, favourite star and notes. Leave **Remember
+   password** ticked to log in without being asked. On Linux, saving passwords needs GNOME
+   Keyring or KWallet; without one TrueVNC saves the server but not the password.
+   **Display and input** holds per-session scaling, image quality, compression, view-only and
+   shared-session settings.
+4. Click **Connect** (or **Save** to store it without connecting). Each session opens in its own
+   tab; the **Home** tab stays available, and up to 8 sessions can be open at once. The viewer
+   toolbar has Disconnect, View only, Ctrl+Alt+Del, scaling and fullscreen. If a session drops,
+   its tab offers **Reconnect**.
+
+The **Home** tab's left sidebar is the session manager. Click a session to edit it (an empty
+password box keeps the saved password), double-click or press Enter to connect, and right-click
+for Connect view-only, Duplicate, favourites, Copy address and Delete. Right-click a folder to
+open all its sessions, add a session to it, rename it or remove it (its sessions move up a
+level). Search (Ctrl+F) matches name, address, username, folder and notes; the star button
+shows favourites only; the sort menu orders by name, recent use or use count. **Quick connect**
+takes `host`, `host:port`, `host:1` (display 1, port 5901), `host::port` or `user@host:port`
+and connects without saving. **Export** writes every session to a JSON file without passwords;
+**Import** adds sessions from such a file and skips ones already in the list. Ctrl+N starts a
+new session.
 
 Standard VNC traffic is **not encrypted**, and the viewer says so on every connection. On
 untrusted networks, connect through an SSH tunnel or a VPN until built-in SSH tunnelling lands.
@@ -90,6 +113,16 @@ through PAM and point the suite at it:
 ```bash
 Xtigervnc :43 -rfbport 5943 -localhost=1 -SecurityTypes Plain -PlainUsers=$USER -desktop "TrueVNC plain auth" &
 TRUEVNC_TEST_PLAIN_VNC=127.0.0.1:5943 TRUEVNC_TEST_PLAIN_USER=$USER TRUEVNC_TEST_PLAIN_PASSWORD=... npm run test:e2e
+```
+
+The saved-password tests need an unlocked keyring. Playwright forces Electron's insecure
+`basic` store, so name the real one in `TRUEVNC_PASSWORD_STORE` (honoured by unpackaged builds
+only). Without it those tests are skipped and a no-keyring test runs instead:
+
+```bash
+sudo apt-get install gnome-keyring dbus-x11
+dbus-run-session -- sh -c 'echo -n test | gnome-keyring-daemon --unlock --components=secrets >/dev/null;
+  TRUEVNC_PASSWORD_STORE=gnome-libsecret TRUEVNC_TEST_VNC=127.0.0.1:5942 xvfb-run -a npm run test:e2e'
 ```
 
 Set `TRUEVNC_E2E_EXECUTABLE=dist/linux-unpacked/truevnc` to run the same suite against a
